@@ -13,4 +13,14 @@ router.use('/payments', require('./payment.routes'));
 router.use('/machine', require('./machine.routes'));
 router.use('/sales', require('./sales.routes'));
 
+const listEndpoints = require('express-list-endpoints');
+
+// Después de registrar todas tus rutas:
+router.get('/api/v1/routes', (req, res) => {
+    res.json({
+        total: listEndpoints(router).length,
+        routes: listEndpoints(router)
+    });
+});
+
 module.exports = router;
