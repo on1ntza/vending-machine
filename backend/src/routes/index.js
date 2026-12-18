@@ -16,7 +16,7 @@ router.use('/sales', require('./sales.routes'));
 const listEndpoints = require('express-list-endpoints');
 
 // Después de registrar todas tus rutas:
-router.get('/api/v1/routes', (req, res) => {
+router.get('/routes', (req, res) => {
     res.json({
         total: listEndpoints(router).length,
         routes: listEndpoints(router)
