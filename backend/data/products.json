@@ -1,0 +1,6 @@
+﻿{
+  "products": [
+    { "id": "PROD001", "name": "Agua", "description": "Botella de agua 500ml", "priceCents": 120, "category": "Bebidas", "image": "agua.png", "active": true },
+    { "id": "PROD002", "name": "Refresco", "description": "Lata de refresco", "priceCents": 180, "category": "Bebidas", "image": "refresco.png", "active": true }
+  ]
+}

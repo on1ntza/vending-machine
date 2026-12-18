@@ -1,0 +1,6 @@
+﻿{
+  "inventory": [
+    { "productId": "PROD001", "quantity": 10, "minQuantity": 3, "position": 1, "enabled": true },
+    { "productId": "PROD002", "quantity": 5, "minQuantity": 2, "position": 2, "enabled": true }
+  ]
+}
