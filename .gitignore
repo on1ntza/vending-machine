@@ -4,3 +4,4 @@
 backend/data/*.tmp
 backend/data/backups/
 backend/data/*.bak
+backend/data/cash-movements.json

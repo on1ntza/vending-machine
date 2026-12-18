@@ -16,7 +16,7 @@
       "priceCents": 180,
       "category": "Bebidas",
       "image": "refresco.png",
-      "active": true
+      "active": false
     },
     {
       "id": "PROD003",

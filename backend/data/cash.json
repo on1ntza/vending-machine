@@ -1,0 +1,24 @@
+{
+  "coins": [
+    {
+      "valueCents": 10,
+      "quantity": 20
+    },
+    {
+      "valueCents": 20,
+      "quantity": 30
+    },
+    {
+      "valueCents": 50,
+      "quantity": 20
+    },
+    {
+      "valueCents": 100,
+      "quantity": 10
+    },
+    {
+      "valueCents": 200,
+      "quantity": 5
+    }
+  ]
+}

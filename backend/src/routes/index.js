@@ -7,5 +7,6 @@ router.get('/health', (req, res) => {
 
 router.use('/products', require('./product.routes'));
 router.use('/inventory', require('./inventory.routes'));
+router.use('/cash', require('./cash.routes'));
 
 module.exports = router;
