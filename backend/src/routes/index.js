@@ -5,4 +5,7 @@ router.get('/health', (req, res) => {
   res.json({ success: true, data: { status: 'ok' } });
 });
 
+router.use('/products', require('./product.routes'));
+router.use('/inventory', require('./inventory.routes'));
+
 module.exports = router;

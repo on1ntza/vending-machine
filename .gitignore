@@ -3,3 +3,4 @@
 *.log
 backend/data/*.tmp
 backend/data/backups/
+backend/data/*.bak
