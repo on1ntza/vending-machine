@@ -2,15 +2,15 @@
   "coins": [
     {
       "valueCents": 10,
-      "quantity": 19
+      "quantity": 18
     },
     {
       "valueCents": 20,
-      "quantity": 29
+      "quantity": 28
     },
     {
       "valueCents": 50,
-      "quantity": 19
+      "quantity": 18
     },
     {
       "valueCents": 100,
@@ -18,7 +18,7 @@
     },
     {
       "valueCents": 200,
-      "quantity": 8
+      "quantity": 9
     }
   ]
 }

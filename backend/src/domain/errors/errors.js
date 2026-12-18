@@ -25,4 +25,20 @@ module.exports = {
     new AppError('PURCHASE_ALREADY_COMPLETED', `La compra ${id} ya está completada`, 409),
   paymentRejected: () => new AppError('PAYMENT_REJECTED', 'Pago rechazado', 402),
   dispenserError: (message) => new AppError('DISPENSER_ERROR', message, 500),
+  machineUnavailable: (message) => new AppError('MACHINE_UNAVAILABLE', message, 503),
+  machineNotConfigured: () =>
+    new AppError('MACHINE_NOT_CONFIGURED', 'Falta la configuración de la máquina', 500),
+  paymentMethodDisabled: (method) =>
+    new AppError('PAYMENT_METHOD_DISABLED', `El pago con ${method} no está habilitado`, 409),
+  amountLimitExceeded: (maxCents) =>
+    new AppError('AMOUNT_LIMIT_EXCEEDED', `El importe supera el máximo permitido (${maxCents} céntimos)`, 409),
+  cancellationNotAllowed: () =>
+    new AppError('CANCELLATION_NOT_ALLOWED', 'Las cancelaciones están deshabilitadas', 403),
+  changeNotAllowed: (amountCents) =>
+    new AppError(
+      'CHANGE_NOT_ALLOWED',
+      `Esta máquina no da cambio: introduce el importe exacto (sobran ${amountCents} céntimos)`,
+      409
+    ),
 };
+

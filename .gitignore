@@ -7,3 +7,5 @@ backend/data/*.bak
 backend/data/cash-movements.json
 backend/data/purchases.json
 backend/data/sales.json
+backend/data/payments.json
+backend/data/payments.json

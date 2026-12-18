@@ -10,6 +10,8 @@ const CashService = require('../src/services/cash.service');
 const SalesService = require('../src/services/sales.service');
 const PurchaseService = require('../src/services/purchase.service');
 const SimulatedCardProvider = require('../src/services/payment-providers/simulated-card.provider');
+const PaymentService = require('../src/services/payment.service');
+const MachineService = require('../src/services/machine.service');
 
 function fakeDispenser(behavior = 'ok') {
   const calls = [];
@@ -45,6 +47,19 @@ async function setup({ stock = 5, dispenser = fakeDispenser(), coins = DEFAULT_C
     ],
   });
   await write('cash.json', { coins });
+  await write('machine.json', {
+    machine: [
+      {
+        id: 'VM001',
+        name: 'Test',
+        status: 'ACTIVE',
+        maintenanceMode: false,
+        currency: 'EUR',
+        paymentMethods: { cash: true, card: true },
+        configuration: { maxPurchaseAmountCents: 2000, allowCancellation: true, allowChange: true },
+      },
+    ],
+  });
 
   const repo = (file, root, id) => new JsonFileRepository(path.join(dir, file), root, id);
   const purchaseRepo = repo('purchases.json', 'purchases', 'id');
@@ -54,6 +69,13 @@ async function setup({ stock = 5, dispenser = fakeDispenser(), coins = DEFAULT_C
     repo('cash-movements.json', 'movements', 'id')
   );
   const sales = new SalesService(repo('sales.json', 'sales', 'id'));
+  const payments = new PaymentService(repo('payments.json', 'payments', 'id'), {
+    CARD: new SimulatedCardProvider({ allowForcedResult: true }),
+  });
+  const machine = new MachineService(repo('machine.json', 'machine', 'id'), {
+    machineId: 'VM001',
+    hardwareMode: 'SIMULATION',
+  });
   const purchases = new PurchaseService({
     purchaseRepository: purchaseRepo,
     productService: new ProductService(repo('products.json', 'products', 'id')),
@@ -61,9 +83,10 @@ async function setup({ stock = 5, dispenser = fakeDispenser(), coins = DEFAULT_C
     cashService: cash,
     salesService: sales,
     dispenser,
-    cardProvider: new SimulatedCardProvider({ allowForcedResult: true }),
+    paymentService: payments,
+    machineService: machine,
   });
-  return { purchases, purchaseRepo, inventory, cash, sales, dispenser };
+  return { purchases, purchaseRepo, inventory, cash, sales, dispenser, payments, machine };
 }
 
 async function startCash(purchases, productId = 'PROD001') {
@@ -253,3 +276,8 @@ test('recoverPending: DISPENSING pasa a MANUAL_REVIEW y PENDING se cancela', asy
   assert.equal((await purchases.getById(a.id)).status, 'CANCELLED');
   assert.equal((await purchases.getById(b.id)).status, 'MANUAL_REVIEW');
 });
+
+
+
+
+

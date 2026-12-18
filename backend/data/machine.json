@@ -1,0 +1,17 @@
+﻿{
+  "machine": [
+    {
+      "id": "VM001",
+      "name": "Máquina expendedora Raspberry",
+      "status": "ACTIVE",
+      "maintenanceMode": false,
+      "currency": "EUR",
+      "paymentMethods": { "cash": true, "card": true },
+      "configuration": {
+        "maxPurchaseAmountCents": 2000,
+        "allowCancellation": true,
+        "allowChange": true
+      }
+    }
+  ]
+}

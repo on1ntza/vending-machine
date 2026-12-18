@@ -16,16 +16,18 @@ class PurchaseService {
     inventoryService,
     cashService,
     salesService,
+    paymentService,
+    machineService,
     dispenser,
-    cardProvider,
   }) {
     this.repo = purchaseRepository;
     this.products = productService;
     this.inventory = inventoryService;
     this.cash = cashService;
     this.sales = salesService;
+    this.payments = paymentService;
+    this.machine = machineService;
     this.dispenser = dispenser;
-    this.cardProvider = cardProvider;
   }
 
   // ---------- Consultas ----------
@@ -56,11 +58,15 @@ class PurchaseService {
       throw errors.validation('productId es obligatorio');
     }
 
+    await this.machine.assertOperational();
+
     const product = await this.products.getById(input.productId);
     if (!product.active) throw errors.productNotFound(product.id);
 
     const item = await this.inventory.getByProductId(product.id);
     if (!item.enabled || item.quantity < quantity) throw errors.outOfStock(product.id);
+
+    await this.machine.assertAmountAllowed(product.priceCents * quantity);
 
     return this.repo.transaction((items) => {
       const last = items.reduce(
@@ -102,27 +108,41 @@ class PurchaseService {
     if (!['CASH', 'CARD'].includes(method)) {
       throw errors.validation('method debe ser CASH o CARD');
     }
+    await this.machine.assertOperational();
+    await this.machine.assertPaymentMethodEnabled(method);
 
     const { purchase } = await this._mutate(id, (p) =>
       this._apply(p, S.PAYMENT_IN_PROGRESS, { paymentMethod: method })
     );
+    await this._ledger(() => this.payments.open(purchase));
     if (method === 'CASH') return purchase;
 
     // Tarjeta simulada: autorización inmediata
     let auth;
     try {
-      auth = await this.cardProvider.authorize(purchase.totalCents, {
+      auth = await this.payments.authorize(method, purchase.totalCents, {
         simulateResult: input.simulateResult,
       });
     } catch (err) {
       await this._transition(id, S.FAILED, { reason: 'CARD_PROVIDER_ERROR' });
+      await this._ledger(() => this.payments.reject(id, 'CARD_PROVIDER_ERROR'));
       throw err;
     }
     if (!auth.approved) {
-      await this._transition(id, S.FAILED, { reason: auth.reason || 'PAYMENT_REJECTED' });
+      const reason = auth.reason || 'PAYMENT_REJECTED';
+      await this._transition(id, S.FAILED, { reason });
+      await this._ledger(() => this.payments.reject(id, reason));
       throw errors.paymentRejected();
     }
-    return this._transition(id, S.PAID, { cardReference: auth.reference });
+
+    const paid = await this._transition(id, S.PAID, { cardReference: auth.reference });
+    await this._ledger(() =>
+      this.payments.confirm(id, {
+        amountReceivedCents: paid.totalCents,
+        reference: auth.reference,
+      })
+    );
+    return paid;
   }
 
   async insertCoins(id, coinsInput) {
@@ -133,16 +153,19 @@ class PurchaseService {
 
     // 2) Se anotan en la compra; si en ese instante ya no admite efectivo
     //    (cancelada, pagada...), se devuelven las monedas.
+    let updated;
     try {
-      await this._mutate(id, (p) => {
+      const mutation = await this._mutate(id, (p) => {
         this._assertAcceptingCash(p);
         p.insertedCoins = mergeCoins(p.insertedCoins, inserted.coins);
         p.insertedCents += inserted.amountCents;
       });
+      updated = mutation.purchase;
     } catch (err) {
       await this.cash.refundCoins(id, inserted.coins, 'REJECTED_COIN_RETURN');
       throw err;
     }
+    await this._ledger(() => this.payments.recordReceived(id, updated.insertedCents));
 
     // 3) ¿Ya está pagada? ¿Se pueden dar las vueltas?
     return this._settleCashPayment(id);
@@ -151,8 +174,13 @@ class PurchaseService {
   // ---------- Dispensación ----------
 
   async dispense(id) {
-    // Atómico: solo una llamada consigue pasar de PAID a DISPENSING
-    const { purchase } = await this._mutate(id, (p) => this._apply(p, S.DISPENSING));
+    // Atómico: solo una llamada consigue pasar de PAID a DISPENSING.
+    // El estado se valida primero; si la máquina no está operativa la transacción
+    // se aborta sin escribir nada y la compra sigue en PAID.
+    const { purchase } = await this._mutate(id, async (p) => {
+      this._apply(p, S.DISPENSING);
+      await this.machine.assertOperational();
+    });
     const { productId, quantity } = purchase;
 
     // Reserva de stock
@@ -210,6 +238,9 @@ class PurchaseService {
   // ---------- Cancelar ----------
 
   async cancel(id, reason = 'CANCELLED_BY_USER') {
+    // Solo las cancelaciones pedidas por el usuario dependen de la configuración
+    if (reason === 'CANCELLED_BY_USER') await this.machine.assertCancellationAllowed();
+
     const { result: needsRefund, purchase } = await this._mutate(id, (p) => {
       if (![S.PENDING, S.PAYMENT_IN_PROGRESS, S.PAID].includes(p.status)) {
         throw p.status === S.COMPLETED
@@ -220,7 +251,10 @@ class PurchaseService {
       this._apply(p, refund ? S.REFUND_PENDING : S.CANCELLED, { reason });
       return refund;
     });
-    return needsRefund ? this._finishRefund(id) : purchase;
+
+    if (needsRefund) return this._finishRefund(id);
+    await this._ledger(() => this.payments.cancel(id, reason));
+    return purchase;
   }
 
   // ---------- Recuperación al arrancar ----------
@@ -290,6 +324,16 @@ class PurchaseService {
     return purchase;
   }
 
+  // El libro de pagos es secundario: un fallo al escribirlo no debe romper la compra.
+  // Nunca se llama desde dentro de _mutate.
+  async _ledger(fn) {
+    try {
+      await fn();
+    } catch (err) {
+      console.error('No se pudo registrar el pago:', err.message);
+    }
+  }
+
   // Decide en una sola transacción: ¿falta dinero?, ¿hay vueltas?, ¿pagada?
   async _settleCashPayment(id) {
     const { purchase, result } = await this._mutate(id, async (p) => {
@@ -297,9 +341,14 @@ class PurchaseService {
         return 'WAITING';
       }
       const change = p.insertedCents - p.totalCents;
-      if (change > 0 && !(await this.cash.canGiveChange(change))) {
-        this._apply(p, S.REFUND_PENDING, { reason: 'CHANGE_UNAVAILABLE' });
-        return 'NO_CHANGE';
+      if (change > 0) {
+        const allowed = await this.machine.allowsChange();
+        if (!allowed || !(await this.cash.canGiveChange(change))) {
+          this._apply(p, S.REFUND_PENDING, {
+            reason: allowed ? 'CHANGE_UNAVAILABLE' : 'CHANGE_NOT_ALLOWED',
+          });
+          return 'NO_CHANGE';
+        }
       }
       this._apply(p, S.PAID, { changeCents: change });
       return 'PAID';
@@ -307,7 +356,18 @@ class PurchaseService {
 
     if (result === 'NO_CHANGE') {
       await this._finishRefund(id);
-      throw errors.changeUnavailable(purchase.insertedCents - purchase.totalCents);
+      const surplus = purchase.insertedCents - purchase.totalCents;
+      throw purchase.reason === 'CHANGE_NOT_ALLOWED'
+        ? errors.changeNotAllowed(surplus)
+        : errors.changeUnavailable(surplus);
+    }
+    if (result === 'PAID') {
+      await this._ledger(() =>
+        this.payments.confirm(id, {
+          amountReceivedCents: purchase.insertedCents,
+          changeCents: purchase.changeCents,
+        })
+      );
     }
     return purchase;
   }
@@ -328,9 +388,10 @@ class PurchaseService {
         await this.cash.refundCoins(id, p.insertedCoins);
       }
     }
-    return this._transition(id, S.REFUNDED, {
-      refundedCents: isCash ? p.insertedCents : p.totalCents,
-    });
+    const refundedCents = isCash ? p.insertedCents : p.totalCents;
+    const refunded = await this._transition(id, S.REFUNDED, { refundedCents });
+    await this._ledger(() => this.payments.markRefunded(id, refundedCents));
+    return refunded;
   }
 
   // La dispensación no pudo hacerse: se devuelve el dinero y se informa del error.
