@@ -40,6 +40,21 @@ class InventoryService {
     if (!updated) throw errors.inventoryNotFound(productId);
     return updated;
   }
+
+  // Suma (delta > 0) o resta (delta < 0) existencias de forma atómica.
+  // Falla con OUT_OF_STOCK si el resultado sería negativo.
+  async adjust(productId, delta) {
+    if (!Number.isInteger(delta)) {
+      throw errors.validation('delta debe ser un entero');
+    }
+    return this.repo.transaction((items) => {
+      const item = items.find((i) => i.productId === productId);
+      if (!item) throw errors.inventoryNotFound(productId);
+      if (item.quantity + delta < 0) throw errors.outOfStock(productId);
+      item.quantity += delta;
+      return { ...item };
+    });
+  }
 }
 
 module.exports = InventoryService;

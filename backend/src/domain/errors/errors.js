@@ -16,4 +16,13 @@ module.exports = {
     ),
   simulationDisabled: () =>
     new AppError('SIMULATION_DISABLED', 'La simulación no está habilitada en este modo', 403),
+  outOfStock: (productId) =>
+    new AppError('OUT_OF_STOCK', `Producto ${productId} agotado`, 409),
+  purchaseNotFound: (id) =>
+    new AppError('PURCHASE_NOT_FOUND', `Compra ${id} no encontrada`, 404),
+  invalidState: (message) => new AppError('INVALID_STATE', message, 409),
+  purchaseAlreadyCompleted: (id) =>
+    new AppError('PURCHASE_ALREADY_COMPLETED', `La compra ${id} ya está completada`, 409),
+  paymentRejected: () => new AppError('PAYMENT_REJECTED', 'Pago rechazado', 402),
+  dispenserError: (message) => new AppError('DISPENSER_ERROR', message, 500),
 };

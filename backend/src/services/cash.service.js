@@ -59,7 +59,7 @@ class CashService {
   }
 
   // Devuelve al cliente las monedas que introdujo (cancelación).
-  async refundCoins(purchaseId, coinsInput) {
+  async refundCoins(purchaseId, coinsInput, type = 'REFUND') {
     this._checkPurchaseId(purchaseId);
     const coins = await this.coinRepo.transaction((items) => {
       const valid = this._validateCoins(coinsInput, items);
@@ -74,7 +74,7 @@ class CashService {
       }
       return valid;
     });
-    const movement = await this._log('REFUND', purchaseId, coins);
+    const movement = await this._log(type, purchaseId, coins);
     return { amountCents: movement.amountCents, coins };
   }
 
@@ -135,3 +135,4 @@ class CashService {
 }
 
 module.exports = CashService;
+

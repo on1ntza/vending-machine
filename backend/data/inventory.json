@@ -2,7 +2,7 @@
   "inventory": [
     {
       "productId": "PROD001",
-      "quantity": 2,
+      "quantity": 10,
       "minQuantity": 3,
       "position": 1,
       "enabled": true

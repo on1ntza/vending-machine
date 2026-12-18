@@ -1,26 +1,48 @@
 ﻿const path = require('path');
+const { hardwareMode } = require('./config/app-config');
 const JsonFileRepository = require('./repositories/json/json-file.repository');
 const ProductService = require('./services/product.service');
 const InventoryService = require('./services/inventory.service');
 const CashService = require('./services/cash.service');
+const SalesService = require('./services/sales.service');
+const PurchaseService = require('./services/purchase.service');
+const SimulatedDispenser = require('./hardware/simulators/simulated-dispenser');
+const SimulatedCardProvider = require('./services/payment-providers/simulated-card.provider');
 
 const dataDir = path.join(__dirname, '..', 'data');
+const repo = (file, rootKey, idField) =>
+  new JsonFileRepository(path.join(dataDir, file), rootKey, idField);
 
-const productRepository = new JsonFileRepository(
-  path.join(dataDir, 'products.json'), 'products', 'id'
+const productService = new ProductService(repo('products.json', 'products', 'id'));
+const inventoryService = new InventoryService(
+  repo('inventory.json', 'inventory', 'productId')
 );
-const inventoryRepository = new JsonFileRepository(
-  path.join(dataDir, 'inventory.json'), 'inventory', 'productId'
+const cashService = new CashService(
+  repo('cash.json', 'coins', 'valueCents'),
+  repo('cash-movements.json', 'movements', 'id')
 );
-const coinRepository = new JsonFileRepository(
-  path.join(dataDir, 'cash.json'), 'coins', 'valueCents'
-);
-const cashMovementRepository = new JsonFileRepository(
-  path.join(dataDir, 'cash-movements.json'), 'movements', 'id'
-);
+const salesService = new SalesService(repo('sales.json', 'sales', 'id'));
+
+// Entrega 7: aquí se elegirá RaspberryDispenser según hardwareMode.
+const dispenser = new SimulatedDispenser();
+const cardProvider = new SimulatedCardProvider({
+  allowForcedResult: hardwareMode !== 'REAL',
+});
+
+const purchaseService = new PurchaseService({
+  purchaseRepository: repo('purchases.json', 'purchases', 'id'),
+  productService,
+  inventoryService,
+  cashService,
+  salesService,
+  dispenser,
+  cardProvider,
+});
 
 module.exports = {
-  productService: new ProductService(productRepository),
-  inventoryService: new InventoryService(inventoryRepository),
-  cashService: new CashService(coinRepository, cashMovementRepository),
+  productService,
+  inventoryService,
+  cashService,
+  salesService,
+  purchaseService,
 };
